@@ -1,5 +1,5 @@
-from backend.app.services.confidence_engine import calculate_confidence
-from backend.app.services.risk_engine import calculate_business_risk
+from app.services.confidence_engine import calculate_confidence
+from app.services.risk_engine import calculate_business_risk
 
 def assess_security_event(alert, asset):
     """

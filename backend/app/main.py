@@ -13,8 +13,10 @@ from app.models.evidence import Evidence
 # API routers
 from app.api.detection import router as detection_router
 from app.api.anomaly import router as anomaly_router
+from app.api.response_intelligence import router as response_intelligence_router
 from app.api.evidence import router as evidence_router
 from app.api.web_security import router as web_security_router
+from app.api.lab_simulation import router as lab_simulation_router
 
 # Schemas
 from app.schemas.device import DeviceCreate, DeviceResponse
@@ -38,6 +40,8 @@ app.include_router(detection_router)
 app.include_router(anomaly_router)
 app.include_router(evidence_router)
 app.include_router(web_security_router)
+app.include_router(response_intelligence_router)
+app.include_router(lab_simulation_router)
 
 
 # --------------------------------
@@ -160,9 +164,7 @@ def get_alerts(db: Session = Depends(get_db)):
             "source_ip": alert.source_ip,
             "destination_ip": alert.destination_ip,
             "rule_name": alert.rule_name,
-
             "evidence_count": len(evidence_records),
-
             "evidence": [
                 {
                     "evidence_id": item.id,

@@ -10,22 +10,18 @@ from app.models.device import Device
 from app.services.evidence_service import store_evidence
 
 
-# Detection thresholds
 TIME_WINDOW_MINUTES = 5
 PORT_SCAN_THRESHOLD = 5
 REPEATED_CONNECTION_THRESHOLD = 10
+FAILED_LOGIN_THRESHOLD = 5
 
 
 def get_device_id(db: Session, source_ip: str) -> str:
-    """
-    Find the registered device associated with a source IP.
-    """
     device = (
         db.query(Device)
         .filter(Device.ip_address == source_ip)
         .first()
     )
-
     return device.device_id if device else "UNKNOWN"
 
 
@@ -39,10 +35,6 @@ def create_alert(
     rule_name: str,
     evidence_description: str
 ):
-    """
-    Save an alert and its SHA-256-protected evidence.
-    """
-
     alert_id = f"ALT-{uuid4().hex[:8].upper()}"
 
     alert = Alert(
@@ -60,8 +52,6 @@ def create_alert(
     db.add(alert)
     db.flush()
 
-    # Store evidence through the central Evidence Vault service.
-    # This also generates and saves its SHA-256 hash.
     store_evidence(
         db=db,
         alert_id=alert_id,
@@ -70,16 +60,10 @@ def create_alert(
     )
 
     db.refresh(alert)
-
     return alert
 
 
 def detect_port_scan(db: Session):
-    """
-    Detect a source IP connecting to multiple destination ports
-    within a five-minute window.
-    """
-
     time_limit = datetime.now(timezone.utc) - timedelta(
         minutes=TIME_WINDOW_MINUTES
     )
@@ -104,12 +88,23 @@ def detect_port_scan(db: Session):
     detected_alerts = []
 
     for (source_ip, destination_ip), records in grouped_events.items():
-
         unique_ports = {
             event.destination_port for event in records
         }
 
         if len(unique_ports) >= PORT_SCAN_THRESHOLD:
+            existing = (
+                db.query(Alert)
+                .filter(
+                    Alert.rule_name == "PORT_SCAN_DETECTION",
+                    Alert.source_ip == source_ip,
+                    Alert.timestamp >= time_limit
+                )
+                .first()
+            )
+
+            if existing:
+                continue
 
             description = (
                 f"Source IP {source_ip} attempted connections to "
@@ -120,27 +115,16 @@ def detect_port_scan(db: Session):
             )
 
             alert = create_alert(
-                db=db,
-                source_ip=source_ip,
-                destination_ip=destination_ip,
-                attack_type="Port Scanning",
-                severity="HIGH",
-                confidence=0.90,
-                rule_name="PORT_SCAN_DETECTION",
-                evidence_description=description
+                db, source_ip, destination_ip,
+                "Port Scanning", "HIGH", 0.90,
+                "PORT_SCAN_DETECTION", description
             )
-
             detected_alerts.append(alert)
 
     return detected_alerts
 
 
 def detect_repeated_connections(db: Session):
-    """
-    Detect excessive connection attempts from a single source IP
-    within a five-minute window.
-    """
-
     time_limit = datetime.now(timezone.utc) - timedelta(
         minutes=TIME_WINDOW_MINUTES
     )
@@ -162,8 +146,20 @@ def detect_repeated_connections(db: Session):
     detected_alerts = []
 
     for source_ip, records in grouped_events.items():
-
         if len(records) >= REPEATED_CONNECTION_THRESHOLD:
+
+            existing = (
+                db.query(Alert)
+                .filter(
+                    Alert.rule_name == "REPEATED_CONNECTION_DETECTION",
+                    Alert.source_ip == source_ip,
+                    Alert.timestamp >= time_limit
+                )
+                .first()
+            )
+
+            if existing:
+                continue
 
             destination_ips = {
                 event.destination_ip
@@ -180,34 +176,90 @@ def detect_repeated_connections(db: Session):
             )
 
             alert = create_alert(
-                db=db,
-                source_ip=source_ip,
-                destination_ip=", ".join(sorted(destination_ips)),
-                attack_type="Repeated Connection Attempts",
-                severity="MEDIUM",
-                confidence=0.85,
-                rule_name="REPEATED_CONNECTION_DETECTION",
-                evidence_description=description
+                db, source_ip, ", ".join(sorted(destination_ips)),
+                "Repeated Connection Attempts", "MEDIUM", 0.85,
+                "REPEATED_CONNECTION_DETECTION", description
             )
-
             detected_alerts.append(alert)
 
     return detected_alerts
 
 
-def run_network_detection(db: Session):
-    """
-    Run all network intrusion detection rules.
-    """
+def detect_repeated_login_failures(db: Session):
+    time_limit = datetime.now(timezone.utc) - timedelta(
+        minutes=TIME_WINDOW_MINUTES
+    )
 
+    events = (
+        db.query(Event)
+        .filter(
+            Event.timestamp >= time_limit,
+            Event.event_type == "LOGIN_FAILURE",
+            Event.source_ip.isnot(None)
+        )
+        .all()
+    )
+
+    grouped_events = {}
+
+    for event in events:
+        key = (event.source_ip, event.destination_ip)
+        grouped_events.setdefault(key, []).append(event)
+
+    detected_alerts = []
+
+    for (source_ip, destination_ip), records in grouped_events.items():
+        if len(records) < FAILED_LOGIN_THRESHOLD:
+            continue
+
+        existing = (
+            db.query(Alert)
+            .filter(
+                Alert.rule_name == "REPEATED_LOGIN_FAILURE_DETECTION",
+                Alert.source_ip == source_ip,
+                Alert.timestamp >= time_limit
+            )
+            .first()
+        )
+
+        if existing:
+            continue
+
+        description = (
+            f"Detected {len(records)} failed login attempts "
+            f"from {source_ip} against {destination_ip} "
+            f"within {TIME_WINDOW_MINUTES} minutes. "
+            f"Possible brute-force login activity."
+        )
+
+        alert = create_alert(
+            db=db,
+            source_ip=source_ip,
+            destination_ip=destination_ip or "UNKNOWN",
+            attack_type="Repeated Failed Login Attempts",
+            severity="HIGH",
+            confidence=0.90,
+            rule_name="REPEATED_LOGIN_FAILURE_DETECTION",
+            evidence_description=description
+        )
+
+        detected_alerts.append(alert)
+
+    return detected_alerts
+
+
+def run_network_detection(db: Session):
     port_scan_alerts = detect_port_scan(db)
     repeated_connection_alerts = detect_repeated_connections(db)
+    failed_login_alerts = detect_repeated_login_failures(db)
 
     return {
         "port_scan_alerts": port_scan_alerts,
         "repeated_connection_alerts": repeated_connection_alerts,
+        "failed_login_alerts": failed_login_alerts,
         "total_alerts": (
-            len(port_scan_alerts) +
-            len(repeated_connection_alerts)
+            len(port_scan_alerts)
+            + len(repeated_connection_alerts)
+            + len(failed_login_alerts)
         )
     }
