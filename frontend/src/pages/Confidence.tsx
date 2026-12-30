@@ -1,0 +1,84 @@
+// Severity and confidence are separate axes. This page places incidents only by
+// the labels the backend sends; it never turns a score into a level itself.
+import { useState } from 'react';
+import { api } from '../api/client';
+import { Badge, Card, confidenceText, Fields, State } from '../components/ui';
+import { useData } from '../data';
+import { go, useResource } from '../lib/hooks';
+import type { Incident } from '../types';
+
+const SEVERITIES = ['critical', 'high', 'medium', 'low'];
+const LEVELS = ['low', 'medium', 'high'];
+const OTHER = 'not labelled';
+
+export default function ConfidencePage() {
+  const { incidents } = useData();
+  const [picked, setPicked] = useState<string>();
+  const ids = incidents.data?.map((i) => i.id) ?? [];
+  // Person 3's evaluation, when present, takes precedence over the incident record.
+  const analyses = useResource(ids.length ? `analyses:${ids.join()}` : null, async () => {
+    const results = await Promise.allSettled(ids.map(api.analysis));
+    return new Map(results.flatMap((r, i) => (r.status === 'fulfilled' ? [[ids[i], r.value] as const] : [])));
+  });
+
+  const assess = (i: Incident) => {
+    const a = analyses.data?.get(i.id);
+    return { severity: a?.severity ?? i.severity, confidence: a?.confidence ?? i.confidence, fromAnalysis: !!a?.confidence };
+  };
+
+  return (
+    <State res={incidents} empty={(d) => !d.length} emptyText="No incidents to assess.">
+      {(list) => {
+        const cell = (i: Incident) => {
+          const { severity, confidence } = assess(i);
+          return [
+            SEVERITIES.includes(severity ?? '') ? severity! : OTHER,
+            LEVELS.includes(confidence?.level ?? '') ? confidence!.level! : OTHER,
+          ].join('|');
+        };
+        const rows = [...SEVERITIES, ...(list.some((i) => cell(i).startsWith(OTHER)) ? [OTHER] : [])];
+        const cols = [...LEVELS, ...(list.some((i) => cell(i).endsWith(OTHER)) ? [OTHER] : [])];
+        const active = list.find((i) => i.id === picked) ?? list[0];
+        const { severity, confidence, fromAnalysis } = assess(active);
+        return (
+          <div className="grid2">
+            <Card title="Severity × confidence" mock="incidents">
+              <p className="origin"><b>Severity</b>: how serious the threat would be. <b>Confidence</b>: how strongly the evidence supports the alert.</p>
+              <div className="matrix" style={{ gridTemplateColumns: `90px repeat(${cols.length}, 1fr)` }}>
+                <span className="axis">Severity ↓<br />Confidence →</span>
+                {cols.map((c) => <span key={c} className="axis">{c}</span>)}
+                {rows.map((r) => [
+                  <span key={r} className="axis">{r}</span>,
+                  ...cols.map((c) => (
+                    <div key={`${r}|${c}`} className={`cell row-${SEVERITIES.indexOf(r)}`}>
+                      {list.filter((i) => cell(i) === `${r}|${c}`).map((i) => (
+                        <button key={i.id} className={i.id === active.id ? 'on' : ''} onClick={() => setPicked(i.id)}>{i.id}</button>
+                      ))}
+                    </div>
+                  )),
+                ])}
+              </div>
+            </Card>
+            <Card title={`${active.id} assessment`} mock={fromAnalysis ? 'analysis' : 'incidents'}
+              extra={<button onClick={() => go('incidents', { id: active.id })}>Open incident</button>}>
+              <p>{active.title}</p>
+              <Fields rows={[
+                ['Threat severity', <Badge kind="sev" value={severity} />],
+                ['Confidence label', <Badge kind="conf" value={confidence?.level} />],
+                ['Confidence score', confidenceText(confidence?.score, confidence?.scale)],
+                ['Supporting evidence records', confidence?.evidence_count ?? active.evidence_count],
+                ['Explanation', confidence?.explanation],
+                ['Source of assessment', fromAnalysis ? 'Analysis endpoint' : 'Incident record'],
+              ]} />
+              <h3>Contributing evidence</h3>
+              {confidence?.factors?.length
+                ? <ul>{confidence.factors.map((f) => <li key={f}>{f}</li>)}</ul>
+                : <p className="missing">Not provided</p>}
+              <button onClick={() => go('evidence', { incident: active.id })}>View evidence records</button>
+            </Card>
+          </div>
+        );
+      }}
+    </State>
+  );
+}
