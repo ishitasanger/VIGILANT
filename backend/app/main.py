@@ -43,15 +43,13 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "YOUR_NEW_RENDER_FRONTEND_URL",
-        "https://vigilant-ochre.vercel.app",
+        "https://vigilant-frontend-sptg.onrender.com",
         "http://localhost:5173"
     ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
 
 # Register API routers
 app.include_router(detection_router)
