@@ -2,7 +2,8 @@
 // the labels the backend sends; it never turns a score into a level itself.
 import { useState } from 'react';
 import { api } from '../api/client';
-import { Badge, Card, confidenceText, Fields, State } from '../components/ui';
+import { DevDetails, Meter, Tile } from '../components/kit';
+import { Badge, Card, Fields, State } from '../components/ui';
 import { useData } from '../data';
 import { go, useResource } from '../lib/hooks';
 import type { Incident } from '../types';
@@ -52,6 +53,14 @@ export default function ConfidencePage() {
         const active = list.find((i) => i.id === picked) ?? list[0];
         const { severity, confidence, fromAnalysis } = assess(active);
         return (
+          <>
+          <div className="notice">Detector confidence scores are not necessarily calibrated probabilities. A score of 90 does not mean a 90% chance that the alert is real.</div>
+          <div className="tiles">
+            <Tile title="Incidents assessed" value={list.length} />
+            <Tile title="Critical or high severity" value={list.filter((i) => ['critical', 'high'].includes(assess(i).severity ?? '')).length} tone="bad" />
+            <Tile title="High confidence" value={list.filter((i) => assess(i).confidence?.level === 'high').length} />
+            <Tile title="High severity, not high confidence" value={list.filter((i) => ['critical', 'high'].includes(assess(i).severity ?? '') && assess(i).confidence?.level !== 'high').length} note="Worth verifying first" />
+          </div>
           <div className="grid2">
             <Card title="Severity × confidence" mock="incidents">
               <p className="origin"><b>Severity</b>: how serious the threat would be. <b>Confidence</b>: how strongly the evidence supports the alert.</p>
@@ -73,21 +82,31 @@ export default function ConfidencePage() {
             <Card title={`${active.id} assessment`} mock={fromAnalysis ? 'analysis' : useAlerts ? 'alerts' : 'incidents'}
               extra={useAlerts ? undefined : <button onClick={() => go('incidents', { id: active.id })}>Open incident</button>}>
               <p>{active.title}</p>
-              <Fields rows={[
-                ['Threat severity', <Badge kind="sev" value={severity} />],
-                ['Confidence label', <Badge kind="conf" value={confidence?.level} />],
-                ['Confidence score', confidenceText(confidence?.score, confidence?.scale)],
+              <header className="row"><Badge kind="sev" value={severity} /><Badge kind="conf" value={confidence?.level} /></header>
+              <Meter title="Confidence score" value={confidence?.score} max={confidence?.score !== undefined && confidence.score <= 1 ? 1 : 100} note={confidence?.scale} />
+              <Fields rows={([
                 ['Supporting evidence records', confidence?.evidence_count ?? active.evidence_count],
                 ['Explanation', confidence?.explanation],
-                ['Source of assessment', fromAnalysis ? 'Analysis endpoint' : useAlerts ? 'Alert record' : 'Incident record'],
-              ]} />
-              <h3>Contributing evidence</h3>
-              {confidence?.factors?.length
-                ? <ul>{confidence.factors.map((f) => <li key={f}>{f}</li>)}</ul>
-                : <p className="missing">Not provided</p>}
-              <button onClick={() => go('evidence', useAlerts ? { alert: active.id } : {})}>View evidence records</button>
+                ['Source of assessment', fromAnalysis ? 'Incident analysis' : useAlerts ? 'Alert record' : 'Incident record'],
+              ] as [string, unknown][]).filter(([, x]) => x !== undefined)} />
+              {analyses.loading && <p className="state">Loading detailed assessment…</p>}
+              {!!confidence?.factors?.length && <><h3>Contributing factors</h3><ul className="readable-list">{confidence.factors.map((f) => <li key={f}>{f}</li>)}</ul></>}
+              <DevDetails data={{ severity, confidence }} />
+              <button onClick={() => go('evidence', { alert: active.id.replace(/^INC-/, '') })}>View evidence records</button>
             </Card>
           </div>
+          <Card title="Confidence compared across incidents">
+            <div className="bars">{list.map((i) => {
+              const x = assess(i);
+              return (
+                <button type="button" key={i.id} className={i.id === active.id ? 'on' : ''} onClick={() => setPicked(i.id)}>
+                  <span>{i.title} <small>{i.id}</small></span><Badge kind="sev" value={x.severity} />
+                  <Meter title="Score" value={x.confidence?.score} max={x.confidence?.score !== undefined && x.confidence.score <= 1 ? 1 : 100} />
+                </button>
+              );
+            })}</div>
+          </Card>
+          </>
         );
       }}
     </State>

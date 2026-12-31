@@ -106,6 +106,7 @@ def evaluate_responses(threat):
         "recommended_response": best_response["action"],
         "response_score": best_response["score"],
         "alternatives": evaluated_responses[1:],
+        "recommended_details": best_response,
         "reason": (
             f"{best_response['action']} received the highest "
             "overall evaluation score."

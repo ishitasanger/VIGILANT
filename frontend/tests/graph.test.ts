@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { toConfidence, toEdge, toEvidence, list } from '../src/api/adapters';
+import { toConfidence, toEdge, toEvidence, toIncident, list } from '../src/api/adapters';
 import { describePath, findPaths, reachable } from '../src/lib/graph';
+import { describeError } from '../src/api/client';
 import type { Edge } from '../src/types';
 
 const e = (source: string, target: string, basis: Edge['basis'] = 'observed'): Edge => ({ id: source + target, source, target, basis });
@@ -51,4 +52,15 @@ test('a numeric confidence gets no invented level or scale', () => {
 test('envelopes are accepted and bad shapes rejected', () => {
   assert.equal(list({ items: [{}] }, 'devices').length, 1);
   assert.throws(() => list({ error: 'nope' }, 'devices'));
+});
+
+test('incident times are read as UTC and UNKNOWN is not a device', () => {
+  const i = toIncident({ id: 'INC-1', created_at: '2026-12-31T10:00:00.000001', source_device_id: 'UNKNOWN', device_ids: ['UNKNOWN'] });
+  assert.equal(i.created_at, '2026-12-31T10:00:00.000001Z');
+  assert.equal(i.source_device_id, undefined);
+  assert.deepEqual(i.device_ids, []);
+});
+
+test('validation errors become sentences, not objects', () => {
+  assert.equal(describeError([{ loc: ['body', 'analyst'], msg: 'too short' }]), 'analyst: too short');
 });

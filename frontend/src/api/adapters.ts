@@ -54,9 +54,11 @@ export const toDevice = (r: Raw): Device => ({
   ip: str(pick(r, 'ip', 'ip_address')),
   type: deviceType(pick(r, 'type', 'device_type')),
   // Numeric criticality is 0-100. The backend calls round(c / 20) >= 4 (c >= 70) "high".
-  criticality: typeof r.criticality === 'number' ? `${r.criticality}/100` : lower(pick(r, 'criticality', 'business_criticality')),
+  criticality: lower(r.status) === 'unregistered' ? undefined : typeof r.criticality === 'number' ? `${r.criticality}/100` : lower(pick(r, 'criticality', 'business_criticality')),
   important: typeof r.criticality === 'number' ? r.criticality >= 70 : ['high', 'critical'].includes(lower(r.criticality) ?? ''),
-  status: lower(r.status),
+  status: lower(r.status) === 'active' ? 'normal' : lower(r.status),
+  sharedIpWith: strList(r.shared_ip_with),
+  ipOwner: typeof r.ip_owner === 'boolean' ? r.ip_owner : undefined,
 });
 
 export function toEdge(r: Raw, i: number): Edge {
@@ -145,17 +147,19 @@ export function toConfidence(v: unknown, sibling: Raw = {}): Confidence | undefi
   return Object.values(out).some((x) => x !== undefined) ? out : undefined;
 }
 
+const known = (id?: string) => (id === 'UNKNOWN' ? undefined : id);
+
 export const toIncident = (r: Raw): Incident => ({
   id: requireId(r, 'id', 'incident_id'),
   title: str(pick(r, 'title', 'name')),
   status: lower(r.status),
   severity: lower(r.severity),
-  source_device_id: str(pick(r, 'source_device_id', 'device_id')),
-  device_ids: strList(r.device_ids) ?? [],
+  source_device_id: known(str(pick(r, 'source_device_id', 'device_id'))),
+  device_ids: (strList(r.device_ids) ?? []).filter((d) => d !== 'UNKNOWN'),
   confidence: toConfidence(r.confidence, r),
   evidence_count: num(r.evidence_count),
-  created_at: str(r.created_at),
-  updated_at: str(r.updated_at),
+  created_at: utc(r.created_at),
+  updated_at: utc(r.updated_at),
 });
 
 export const toEvidence = (r: Raw): Evidence => ({
@@ -207,7 +211,7 @@ export function toAnalysis(body: unknown, incidentId: string): Analysis {
 export const toResponse = (r: Raw): ResponseOption => ({
   id: requireId(r, 'id', 'response_id'),
   incident_id: str(r.incident_id),
-  title: str(pick(r, 'title', 'name', 'strategy')),
+  title: str(pick(r, 'title', 'name', 'strategy'))?.replace(/\bIp\b/g, 'IP'),
   description: str(r.description),
   actions: strList(r.actions) ?? [],
   disruption: str(r.disruption),
@@ -218,6 +222,12 @@ export const toResponse = (r: Raw): ResponseOption => ({
   recommended: r.recommended === true,
   rationale: str(r.rationale),
   status: lower(r.status),
+  score: num(r.score),
+  security_effectiveness: num(r.security_effectiveness),
+  business_disruption: num(r.business_disruption),
+  reversibility_score: num(r.reversibility_score),
+  analyst: str(r.analyst),
+  decided_at: utc(r.decided_at),
 });
 
 export function toVerification(body: unknown, responseId: string): Verification {

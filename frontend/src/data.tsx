@@ -20,9 +20,14 @@ interface Data {
 /** Each event naming a source and a destination is one observed connection. */
 export function graphFromRecords(devices: Device[], events: SecurityEvent[]): Graph {
   const byKey = new Map<string, string>();
+  const ipOwners = new Map<string, string[]>();
   for (const d of devices) {
     byKey.set(d.id, d.id);
-    if (d.ip) byKey.set(d.ip, d.id);
+    if (d.ip) ipOwners.set(d.ip, [...(ipOwners.get(d.ip) ?? []), d.id]);
+  }
+  for (const [ip, owners] of ipOwners) {
+    if (owners.length === 1) byKey.set(ip, owners[0]);
+    // Duplicate IPs intentionally remain unresolved rather than being assigned arbitrarily.
   }
   const nodes = new Map(devices.map((d) => [d.id, d]));
   const node = (key: string) => {
@@ -39,7 +44,7 @@ export function graphFromRecords(devices: Device[], events: SecurityEvent[]): Gr
     const old = edges.get(id);
     const ports = new Set([...(old?.port?.split(', ') ?? []), ...(e.destination_port ? [e.destination_port] : [])]);
     const port = [...ports].slice(0, 4).join(', ') || undefined;
-    edges.set(id, { id, source, target, basis: 'observed', port, count: (old?.count ?? 0) + 1 });
+    edges.set(id, { id, source, target, basis: 'inferred', port, count: (old?.count ?? 0) + 1 });
   }
   return { nodes: [...nodes.values()], edges: [...edges.values()] };
 }
@@ -65,7 +70,12 @@ export function DataProvider({ openDevice, children }: { openDevice: (id: string
   }
 
   // Backends that record IP addresses: point alerts at the matching device.
-  const byIp = new Map([...deviceMap.values()].flatMap((d) => (d.ip ? [[d.ip, d.id] as const] : [])));
+  const ipGroups = new Map<string, string[]>();
+  for (const d of deviceMap.values()) if (d.ip) ipGroups.set(d.ip, [...(ipGroups.get(d.ip) ?? []), d.id]);
+  const byIp = new Map([...ipGroups.entries()].flatMap(([ip, ids]) => {
+    const owner = ids.length === 1 ? ids[0] : ids.find((id) => deviceMap.get(id)?.ipOwner);
+    return owner ? [[ip, owner] as const] : [];
+  }));
   const alerts: Loaded<Alert[]> = { ...rawAlerts, data: rawAlerts.data?.map((a) => ({ ...a, device_id: byIp.get(a.device_id ?? '') ?? a.device_id })) };
   const toId = (v?: string) => byIp.get(v ?? '') ?? v;
   const namedEvents: Loaded<SecurityEvent[]> = { ...events, data: events.data?.map((e) => ({ ...e, source_device_id: toId(e.source_device_id), destination_device_id: toId(e.destination_device_id) })) };

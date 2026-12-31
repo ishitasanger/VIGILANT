@@ -22,6 +22,14 @@ export class ApiError extends Error {
   }
 }
 
+/** FastAPI validation errors are a list of {loc, msg}; show them as sentences. */
+export function describeError(detail: unknown): string {
+  if (Array.isArray(detail)) {
+    return detail.map((d: any) => `${(d?.loc ?? []).filter((x: unknown) => x !== 'body').join(' ') || 'Request'}: ${d?.msg ?? 'invalid value'}`).join('; ');
+  }
+  return typeof detail === 'string' ? detail : 'The request was not accepted';
+}
+
 async function http(path: string, init?: RequestInit, timeout = 8000): Promise<unknown> {
   let res: Response;
   try {
@@ -36,7 +44,7 @@ async function http(path: string, init?: RequestInit, timeout = 8000): Promise<u
     } catch {
       /* non-JSON error body */
     }
-    throw new ApiError(`${res.status} ${typeof detail === 'string' ? detail : JSON.stringify(detail)} (${path})`, res.status);
+    throw new ApiError(`${res.status} ${describeError(detail)} (${path})`, res.status);
   }
   try {
     return await res.json();
@@ -48,9 +56,7 @@ async function http(path: string, init?: RequestInit, timeout = 8000): Promise<u
 
 // Endpoints a backend may not have. Ask its API description before calling,
 // so a missing feature does not produce a stream of failed requests.
-const OPTIONAL: Partial<Record<Resource, string>> = {
-  incidents: '/api/incidents', graph: '/api/network/graph', analysis: '/api/incidents/{incident_id}/analysis',
-};
+const OPTIONAL: Partial<Record<Resource, string>> = {}; // Core resources are implemented by the bundled backend.
 
 async function get(resource: Resource, path: string, mock: () => unknown): Promise<unknown> {
   if (!isMock(resource)) {
@@ -89,6 +95,8 @@ export const api = {
     A.list(await get('evidence', evidencePath(alertId), () => fx.evidence[alertId] ?? []), 'evidence')
       .map(A.toEvidence)
       .map((e) => ({ ...e, alert_id: alertId })),
+  network: (kind: 'attack-paths' | 'blast-radius', source: string) =>
+    http(`/api/network/${kind}?source_device_id=${enc(source)}`) as Promise<any>,
   health: () => http('/backend-health'),
   verifyEvidence: (alertId: string) => http(`/api/evidence/${enc(alertId)}/verify`),
   openapi: () => {
@@ -116,7 +124,7 @@ export const api = {
       })),
       responseId,
     ),
-  /** PROPOSED endpoint (see docs/API_CONTRACT.md). Sent once, never retried. */
+  /** Persist an analyst decision. This records approval/rejection; it does not execute containment. */
   decide: async (responseId: string, decision: 'approve' | 'reject', analyst: string): Promise<void> => {
     if (isMock('responses')) {
       const found = Object.values(fx.responses).flat().find((r) => r.id === responseId);

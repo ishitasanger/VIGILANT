@@ -60,6 +60,24 @@ export default function Dashboard() {
           </State>
         </Card>
 
+        <Card title="Alert severity distribution" mock="alerts">
+          <State res={alerts} empty={(d) => !d.length} emptyText="No alert severity data available.">
+            {(items) => {
+              const levels = [
+                { name: 'Critical', key: 'critical', tone: 'critical' },
+                { name: 'High', key: 'high', tone: 'high' },
+                { name: 'Medium', key: 'medium', tone: 'medium' },
+                { name: 'Low', key: 'low', tone: 'low' },
+              ];
+              const max = Math.max(1, ...levels.map((level) => items.filter((a) => a.severity === level.key).length));
+              return <div className="severity-chart">{levels.map((level) => {
+                const value = items.filter((a) => a.severity === level.key).length;
+                return <div className="severity-row" key={level.key}><span>{level.name}</span><div className="severity-track"><div className={`severity-fill ${level.tone}`} style={{ width: `${(value / max) * 100}%` }} /></div><b>{value}</b></div>;
+              })}</div>;
+            }}
+          </State>
+        </Card>
+
         <Card title="Recent security events" mock="events">
           <State res={events} empty={(d) => !d.length} emptyText="No events recorded.">
             {(d) => (

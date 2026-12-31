@@ -1,6 +1,7 @@
 // Attack paths and blast radius share the source picker and backend lookup.
 import { useMemo, useState } from 'react';
-import { api } from '../api/client';
+import { api, isMock } from '../api/client';
+import { DevDetails, Tile } from '../components/kit';
 import NetworkCanvas from '../components/NetworkCanvas';
 import { Badge, Card, DeviceLink, State } from '../components/ui';
 import { incidentsFor, isActive, useData } from '../data';
@@ -61,6 +62,30 @@ function Exposed({ graph, source, ids, highlight, both }: {
   );
 }
 
+/** The backend's own reachability answer for this source, shown beside the interactive map. */
+function BackendIntel({ kind, source }: { kind: 'attack-paths' | 'blast-radius'; source: string }) {
+  const res = useResource(`${kind}:${source}`, () => api.network(kind, source));
+  return (
+    <Card title={`Backend network intelligence (recorded direction, up to ${kind === 'attack-paths' ? 5 : 12} hops)`}>
+      <State res={res}>
+        {(d) => (
+          <>
+            <div className="tiles">
+              <Tile title="Reachable devices" value={d.reachable_count} />
+              {d.paths && <Tile title="Paths to critical assets" value={d.paths.length} />}
+              {d.critical_device_count !== undefined && <Tile title="Critical devices" value={d.critical_device_count} tone={d.critical_device_count ? 'bad' : ''} />}
+              {d.exposed_device_types && <Tile title="Exposed device types" value={d.exposed_device_types.join(', ') || 'None'} />}
+            </div>
+            <ul className="readable-list">{d.paths?.map((p: any) => <li key={p.id}>{p.device_ids.map((id: string, i: number) => <span key={id}>{i > 0 && ' → '}<DeviceLink id={id} /></span>)}</li>)}</ul>
+            <p className="origin">{d.note}</p>
+            <DevDetails data={d} />
+          </>
+        )}
+      </State>
+    </Card>
+  );
+}
+
 const Direction = ({ both, set }: { both: boolean; set: (v: boolean) => void }) => (
   <label><input type="checkbox" checked={both} onChange={(e) => set(e.target.checked)} /> Treat connections as two-way</label>
 );
@@ -77,10 +102,11 @@ export function AttackPaths({ params }: { params: URLSearchParams }) {
         <b>POTENTIAL EXPOSURE – NOT CONFIRMED ATTACK PROPAGATION.</b> Routes show where recorded connections could lead, not what an attacker did or will do.
       </div>
       <div className="toolbar">{picker}<Direction both={both} set={setBoth} /></div>
+      {source && !isMock('graph') && <BackendIntel kind="attack-paths" source={source} />}
       <State res={graph} empty={(g) => !g.nodes.length} emptyText="No network data yet.">
         {(g) => {
           if (!source) return <p className="state">No suspicious device or active incident. Pick a source device to explore.</p>;
-          const fromBackend = analysis.data?.attack_paths?.filter((p) => p.device_ids[0] === source && p.device_ids.length > 1);
+          const fromBackend = both ? undefined : analysis.data?.attack_paths?.filter((p) => p.device_ids[0] === source && p.device_ids.length > 1);
           const local = findPaths(source, g.edges, { bothDirections: both });
           const paths = fromBackend?.length
             ? fromBackend.map((p) => {
@@ -162,10 +188,11 @@ export function BlastRadius({ params }: { params: URLSearchParams }) {
         <b>ESTIMATED EXPOSURE – NOT CONFIRMED DAMAGE.</b> Shows what could be reached if the source device were compromised.
       </div>
       <div className="toolbar">{picker}<Direction both={both} set={setBoth} /></div>
+      {source && !isMock('graph') && <BackendIntel kind="blast-radius" source={source} />}
       <State res={graph} empty={(g) => !g.nodes.length} emptyText="No network data yet.">
         {(g) => {
           if (!source) return <p className="state">No suspicious device or active incident. Pick a source device to explore.</p>;
-          const supplied = analysis.data?.blast_radius;
+          const supplied = both ? undefined : analysis.data?.blast_radius;
           const backend = supplied && (supplied.source_device_id ?? source) === source ? supplied : undefined;
           const depth = reachable(source, g.edges, both);
           const ids = backend?.reachable_device_ids ?? [...depth.keys()];

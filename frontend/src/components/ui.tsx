@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { isMock, type Resource } from '../api/client';
 import { useData } from '../data';
+import { Readable } from './kit';
 import type { Loaded } from '../lib/hooks';
 
 export function Card({ title, extra, mock, children }: { title?: ReactNode; extra?: ReactNode; mock?: Resource; children: ReactNode }) {
@@ -57,7 +58,7 @@ export function State<T>({ res, empty, emptyText, children }: {
 export function Value({ v }: { v: unknown }) {
   if (v === undefined || v === null) return <span className="missing">Not provided</span>;
   if (v === '') return <span className="empty">(empty value)</span>;
-  return <>{typeof v === 'object' ? JSON.stringify(v) : String(v)}</>;
+  return typeof v === 'object' ? <Readable value={v} /> : <>{String(v)}</>;
 }
 
 export function Fields({ rows }: { rows: [string, ReactNode | unknown][] }) {

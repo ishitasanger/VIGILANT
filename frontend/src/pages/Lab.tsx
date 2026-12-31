@@ -1,10 +1,10 @@
 // Controlled test scenarios and on-demand detection. Not live network monitoring.
 import { useRef, useState } from 'react';
 import { api } from '../api/client';
-import { ApiForm, Result } from '../components/ApiForm';
-import { Badge, Card } from '../components/ui';
+import { ApiForm } from '../components/ApiForm';
+import { ResultView } from '../components/results';
+import { Card } from '../components/ui';
 import { useData } from '../data';
-import { go } from '../lib/hooks';
 
 const TESTS: [string, string][] = [
   ['Run Port Scan Test', '/api/lab/port-scan'],
@@ -18,46 +18,6 @@ const DETECTORS: [string, string][] = [
   ['Run Network Detection', '/api/detection/run'],
   ['Run AI Anomaly Detection', '/api/anomaly/run'],
 ];
-
-function LabSummary({ data }: { data: any }) {
-  const alerts: any[] = data.alerts ?? [];
-  return (
-    <div className="result">
-      <p><b>{data.message}</b> · alerts generated: <b>{data.alerts_generated}</b></p>
-      {alerts.length === 0 && <p className="state">No new alert. Network rules do not repeat an alert for the same source within 5 minutes.</p>}
-      {alerts.map((a) => (
-        <div key={a.alert_id} className="inspector">
-          <p>
-            <button className="link" onClick={() => go('evidence', { alert: a.alert_id })}>{a.alert_id}</button> {a.attack_type}{' '}
-            <Badge kind="sev" value={String(a.severity).toLowerCase()} /> confidence <b>{a.confidence}</b> (0–1) · {a.rule_name}
-          </p>
-          <ul>
-            {a.evidence?.map((e: any) => (
-              <li key={e.evidence_id}>{e.description}<br /><small>SHA-256 {e.sha256_hash ?? 'not stored'} (not verified here)</small></li>
-            ))}
-          </ul>
-        </div>
-      ))}
-      {data.response_intelligence.length > 0 && (
-        <table>
-          <thead><tr><th>Alert</th><th>Recommended</th><th>Approval</th><th>Reversibility</th><th>Execution</th></tr></thead>
-          <tbody>
-            {data.response_intelligence.map((r: any) => (
-              <tr key={r.alert_id}>
-                <td>{r.alert_id}</td>
-                <td>{r.recommendation?.recommended_response ?? r.error ?? '—'}</td>
-                <td>{r.approval?.decision ?? '—'}</td>
-                <td>{r.reversibility?.reversibility_level ?? '—'}</td>
-                <td><b>{r.execution_status}</b></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <details><summary>Full backend response</summary><Result data={data} /></details>
-    </div>
-  );
-}
 
 function Runner({ actions }: { actions: [string, string][] }) {
   const { refresh } = useData();
@@ -84,16 +44,14 @@ function Runner({ actions }: { actions: [string, string][] }) {
     <>
       <div className="actions">
         {actions.map(([label, path]) => (
-          <button key={path} disabled={!!running} onClick={() => run(label, path)} title={`POST ${path}`}>
+          <button key={path} disabled={!!running} onClick={() => run(label, path)}>
             {running === path ? 'Running…' : label}
           </button>
         ))}
       </div>
       {outcome && <h3>{outcome.label}</h3>}
       {outcome?.error && <p className="state error">{outcome.error}</p>}
-      {outcome && !outcome.error && (outcome.data?.response_intelligence
-        ? <LabSummary data={outcome.data} />
-        : <Result data={outcome.data} />)}
+      {outcome && !outcome.error && <ResultView data={outcome.data} />}
     </>
   );
 }

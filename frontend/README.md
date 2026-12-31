@@ -1,54 +1,36 @@
-# Doomsday Sentinel: frontend (Person 2)
+# VIGILANT frontend
 
-React + TypeScript + Vite + React Flow.
+React 19 + TypeScript + Vite + React Flow analyst interface.
 
 ## Run
 
-Needs Node 20 or newer.
-
-```bash
+```powershell
 npm install
-npm run dev:mock     # development fixtures, no backend needed
-npm run dev          # real FastAPI on http://localhost:8000
+npm run dev
+```
+
+The frontend proxies `/api` and `/openapi.json` to FastAPI at `http://127.0.0.1:8000` by default. Start the backend in a separate terminal first. Set `BACKEND_URL` in `.env.local` if needed.
+
+## Checks
+
+```powershell
 npm test
 npm run build
 ```
 
-Settings are in `.env.example`; copy it to `.env.local` to change them.
+## Structure
 
-## Switching from mock to real
+- `src/api/client.ts`: HTTP requests and API resource access.
+- `src/api/adapters.ts`: backend response normalization.
+- `src/data.tsx`: shared device, event, alert, incident and graph data.
+- `src/components/`: reusable interface components and React Flow canvas.
+- `src/pages/`: dashboard, network, exposure, incidents, evidence, confidence and lab screens.
 
-Run `npm run dev`. If only some endpoints exist, mock the rest explicitly:
+The frontend uses real backend endpoints by default. Mock mode is only for development and is explicitly labelled in the UI.
 
-```
-VITE_MOCK_RESOURCES=analysis,responses,verification
-```
+## Behaviour and limitations
 
-A banner lists whatever is mocked. There is no silent fallback: a failing real endpoint shows an error.
-
-## Serving the build
-
-`npm run build` writes `dist/`. It calls `/api` on its own origin, so serve it from FastAPI, **after** the API routes:
-
-```python
-from fastapi.staticfiles import StaticFiles
-app.mount("/", StaticFiles(directory="frontend/dist", html=True), name="ui")
-```
-
-## Layout
-
-- `src/api/client.ts`: all requests. `adapters.ts`: all backend field names. `mock/`: fixtures.
-- `src/lib/graph.ts`: reachability, used only if the backend sends none.
-- `src/components/`, `src/pages/`: UI.
-- `docs/API_CONTRACT.md`: what teammates need to implement.
-
-## Assumptions
-
-1. No existing repository or backend was available, so the contract is proposed.
-2. `/api/events` and the two approval POSTs are additions to the brief.
-3. Active incident = status `open` or `investigating`.
-4. Device status, severity, confidence and recommendations are displayed as sent, never recalculated. Dashboard numbers are counts of returned records.
-5. Calculated reachability follows connection direction (toggle for two-way), includes potential edges and ignores containment rules.
-6. Data refreshes by polling (10 s). Intended for hackathon scale; very large graphs or evidence sets would need paging.
-7. There is no login. Do not expose this to an untrusted network.
-
+- Incident records are derived one-to-one from alerts; multi-alert incident correlation is deferred.
+- Attack-path and blast-radius calculations are estimates from recorded network relationships.
+- Analyst approve/reject decisions are saved by the backend but do not execute containment.
+- Generic API forms remain available for controlled engine testing; they are not intended to replace the main analyst workflow.

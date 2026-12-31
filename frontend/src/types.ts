@@ -10,6 +10,8 @@ export interface Device {
   /** High business criticality, by the backend's own threshold. */
   important?: boolean;
   status?: string;
+  sharedIpWith?: string[];
+  ipOwner?: boolean;
 }
 
 export type EdgeBasis = 'observed' | 'inferred' | 'unstated';
@@ -133,6 +135,12 @@ export interface ResponseOption {
   expected_effect?: string;
   counterfactual?: string;
   recommended: boolean;
+  score?: number;
+  security_effectiveness?: number;
+  business_disruption?: number;
+  reversibility_score?: number;
+  analyst?: string;
+  decided_at?: string;
   rationale?: string;
   status?: string;
 }

@@ -9,6 +9,7 @@ from app.models.device import Device
 from app.models.event import Event
 from app.models.alert import Alert
 from app.models.evidence import Evidence
+from app.models.response_decision import ResponseDecision  # noqa: F401 - register table metadata
 
 # API routers
 from app.api.detection import router as detection_router
@@ -17,6 +18,8 @@ from app.api.response_intelligence import router as response_intelligence_router
 from app.api.evidence import router as evidence_router
 from app.api.web_security import router as web_security_router
 from app.api.lab_simulation import router as lab_simulation_router
+from app.api.network_intelligence import router as network_intelligence_router
+from app.api.incidents import router as incidents_router
 
 # Schemas
 from app.schemas.device import DeviceCreate, DeviceResponse
@@ -42,6 +45,8 @@ app.include_router(evidence_router)
 app.include_router(web_security_router)
 app.include_router(response_intelligence_router)
 app.include_router(lab_simulation_router)
+app.include_router(network_intelligence_router)
+app.include_router(incidents_router)
 
 
 # --------------------------------
@@ -156,6 +161,7 @@ def get_alerts(db: Session = Depends(get_db)):
 
         result.append({
             "alert_id": alert.alert_id,
+            "incident_id": f"INC-{alert.alert_id}",
             "device_id": alert.device_id,
             "attack_type": alert.attack_type,
             "severity": alert.severity,

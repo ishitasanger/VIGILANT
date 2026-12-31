@@ -1,0 +1,41 @@
+/* Glass theme. Visual overrides only: delete the import in main.tsx to revert. */
+:root{--bg:#050a18;--surface:#0d1730;--surface-2:#12203d;--surface-3:#1a2c52;--line:rgba(125,170,255,.2);--line-soft:rgba(125,170,255,.13);--accent:#4fd8ff;--accent-2:#8b7cff;
+  --glass:linear-gradient(145deg,rgba(40,68,122,.38),rgba(14,24,50,.52));--edge:inset 0 1px 0 rgba(255,255,255,.08);--shadow:0 18px 45px rgba(0,4,20,.45)}
+body{background:radial-gradient(60vw 45vh at 85% -5%,rgba(79,140,255,.24),transparent 70%),radial-gradient(45vw 50vh at 15% 105%,rgba(139,92,246,.2),transparent 70%),radial-gradient(35vw 35vh at 50% 45%,rgba(34,211,238,.08),transparent 70%),var(--bg);background-attachment:fixed}
+.sidebar{background:linear-gradient(180deg,rgba(16,30,62,.82),rgba(7,12,28,.9));border-right:1px solid var(--line-soft);backdrop-filter:blur(22px) saturate(150%)}
+.brand-mark{border-color:var(--accent);background:linear-gradient(145deg,rgba(79,216,255,.35),rgba(139,124,255,.25));box-shadow:0 0 22px rgba(79,216,255,.35),var(--edge)}
+.nav-link.active{background:linear-gradient(90deg,rgba(56,130,255,.32),rgba(79,216,255,.07));box-shadow:var(--edge),inset 0 0 0 1px rgba(79,216,255,.22);color:#fff}
+.topbar{background:rgba(7,13,30,.6);backdrop-filter:blur(18px) saturate(150%)}
+.page-heading h1{background:linear-gradient(90deg,#fff 30%,#8fdcff 70%,#a99bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.card,.tile,.panel,.compare article,.inspector{background:var(--glass);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow),var(--edge);backdrop-filter:blur(16px) saturate(140%)}
+.card .card,.card .tile,.card .panel{box-shadow:var(--edge);backdrop-filter:none;border-radius:12px}
+.stat{--tone:79,216,255;background:linear-gradient(140deg,rgba(var(--tone),.2),rgba(13,23,48,.55) 68%);border:1px solid rgba(var(--tone),.3);border-radius:16px;box-shadow:var(--edge),0 12px 30px rgba(0,4,20,.35);backdrop-filter:blur(14px);transition:border-color .16s,box-shadow .16s}
+.stat.sev-critical{--tone:251,88,117}.stat.sev-high{--tone:251,153,84}.stat.sev-medium{--tone:232,196,91}.stat.status-contained{--tone:72,201,154}
+.stat:hover{border-color:rgba(var(--tone),.65);box-shadow:var(--edge),0 0 28px rgba(var(--tone),.22)}
+.recommended,.compare article.recommended,.panel.recommended{border-color:var(--accent);box-shadow:0 0 30px rgba(79,216,255,.18),var(--edge)}
+button{border-radius:10px}
+button.primary{background:linear-gradient(120deg,#22b8e6,#5b7cfa 60%,#8b6cf6);border-color:transparent;color:#fff;box-shadow:0 8px 22px rgba(70,120,250,.35),var(--edge)}
+button.primary:hover:not(:disabled){filter:brightness(1.12);background:linear-gradient(120deg,#22b8e6,#5b7cfa 60%,#8b6cf6)}
+select,input,textarea{background-color:rgba(8,16,36,.7);border:1px solid var(--line);border-radius:10px}
+th{background-color:rgba(79,140,255,.09)}
+tbody tr:hover{background:rgba(79,216,255,.07)}
+.badge,.tag{border-radius:99px}
+.severity-track,.meter-track{background:rgba(125,170,255,.12);border-radius:99px;overflow:hidden}
+.severity-fill,.meter-track i{border-radius:99px;box-shadow:0 0 12px rgba(79,216,255,.3)}
+.canvas{background:radial-gradient(rgba(125,170,255,.16) 1px,transparent 1px) 0 0/22px 22px,rgba(6,12,30,.55);border-radius:14px}
+.drawer{background:rgba(9,17,38,.86);backdrop-filter:blur(24px) saturate(150%);border-left:1px solid var(--line)}
+@media (prefers-reduced-transparency:reduce){.card,.tile,.stat,.panel,.sidebar,.topbar,.drawer{backdrop-filter:none;background:var(--surface)}}
+
+/* Network graphs */
+.canvas .react-flow{background:transparent;border-radius:14px}
+.canvas .node{--tone:79,216,255;position:relative;align-items:center;text-align:center;gap:2px;padding:16px 12px;border-radius:16px;border-color:rgba(var(--tone),.65);background:linear-gradient(160deg,rgba(var(--tone),.24),rgba(10,20,46,.94) 70%);box-shadow:0 0 28px rgba(var(--tone),.25),var(--edge)}
+.node-icon{width:34px;height:34px;fill:none;stroke:rgb(var(--tone));stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.canvas .node.status-normal{--tone:139,124,255}
+.canvas .node.status-suspicious{--tone:251,153,84}
+.canvas .node.status-unregistered{--tone:251,88,117;border-style:dashed}
+.canvas .node.source{--tone:79,216,255}
+.canvas .node.in-incident{box-shadow:0 0 0 4px rgba(251,88,117,.25),0 0 28px rgba(var(--tone),.25)}
+.node-tag{position:absolute;bottom:-10px;font-size:10px;font-weight:600;line-height:18px;font-style:normal;padding:0 12px;border-radius:99px;color:rgb(var(--tone));background:#0b1733;border:1px solid rgba(var(--tone),.7)}
+.canvas.radius .node.source{width:225px;height:225px;border-radius:50%;justify-content:center;border-width:3px;box-shadow:0 0 0 22px rgba(79,216,255,.08),0 0 0 48px rgba(79,216,255,.045),0 0 55px rgba(79,216,255,.4)}
+.canvas.flow .react-flow__handle{opacity:0}
+.canvas .react-flow__controls-button{background:#12203d;border-color:var(--line)}

@@ -1,75 +1,56 @@
-# API contract (PROPOSED)
+# Implemented API contract
 
-No backend code existed when the frontend was written, so this is a proposal for Person 1 and Person 3 to confirm.
-If a name differs, only `src/api/adapters.ts` needs to change.
+This document describes the endpoints currently implemented by the bundled FastAPI backend. Frontend response normalization is centralized in `src/api/adapters.ts`.
 
-**Rules**
+## Core data
 
-- JSON over HTTP under `/api`. Lists may be a bare array or `{"items": [...]}`.
-- Device and incident IDs are identical everywhere.
-- Timestamps are ISO 8601 with timezone (`2026-12-29T16:31:00Z`).
-- Omit a field (or send `null`) when unknown. Send `""` only for a value that really is empty.
-- Errors: HTTP status plus `{"detail": "..."}` (FastAPI default).
-
-## Person 1: detection and evidence
-
-| Endpoint | Returns |
+| Endpoint | Purpose |
 |---|---|
-| `GET /api/devices` | `[{id, name, ip, type, criticality, status}]` |
-| `GET /api/alerts` | `[{id, incident_id, event_id, device_id, title, severity, timestamp, detection_rule, description}]` |
-| `GET /api/events` (extra; optional) | `[{id, timestamp, event_type, source_device_id, destination_device_id, description}]` |
-| `GET /api/incidents` | `[Incident]` |
-| `GET /api/incidents/{incident_id}` | `Incident` |
-| `GET /api/evidence/{incident_id}` | `[{id, incident_id, event_id, source_device_id, destination_device_id, destination_address, timestamp, event_type, detection_rule, severity, connection:{}, http:{}, description}]` |
-| `GET /api/network/graph` | `{nodes:[Device], edges:[{id, source, target, basis, protocol, port, count, first_seen, last_seen}]}` |
+| `GET /api/devices` | Registered device inventory |
+| `POST /api/devices` | Register a device |
+| `GET /api/events` | Stored network events |
+| `POST /api/events` | Store an event |
+| `GET /api/alerts` | Alerts with evidence metadata and derived incident IDs |
+| `GET /api/alerts/{alert_id}` | Alert details |
+| `GET /api/alerts/{alert_id}/evidence` | Evidence for an alert |
+| `GET /api/evidence/{alert_id}/verify` | SHA-256 integrity verification for an alert's evidence |
 
-`Incident` = `{id, title, status, severity, source_device_id, device_ids:[], evidence_count, confidence, created_at, updated_at}`
+## Network intelligence
 
-Values the UI recognises:
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/network/graph` | Device nodes and event-derived communication edges |
+| `GET /api/network/attack-paths?source_device_id=...&max_depth=5` | BFS reachability and shortest paths to critical assets |
+| `GET /api/network/blast-radius?source_device_id=...` | Reachable devices and critical reachable assets |
 
-- `type`: `workstation`, `server`, `database`
-- device `status`: `normal`, `suspicious`, `contained`
-- `severity`, `criticality`: `low`, `medium`, `high`, `critical`
-- incident `status`: `open`, `investigating` (both count as active), `contained`, `resolved`
-- edge `basis`: `observed` or `inferred` (or boolean `observed`). **If omitted, the UI shows the edge as "basis not stated", not as observed.**
-- Edge direction is initiator → destination.
+Edge basis is `observed` only when an event explicitly contains success metadata. Other event-derived edges are `inferred`. Duplicate IP addresses are not mapped arbitrarily to a registered device.
 
-Do not send secrets (passwords, tokens, cookies) in `http` or `connection`; the UI displays them as received.
+## Incidents and response workflow
 
-## Person 3: analysis and response
+Incident records are currently derived one-to-one from stored alerts. The ID format is `INC-{alert_id}`. Alert grouping and multi-alert correlation are not implemented.
 
-`GET /api/incidents/{incident_id}/analysis`
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/incidents` | List derived incident records |
+| `GET /api/incidents/{incident_id}` | One derived incident |
+| `GET /api/incidents/{incident_id}/analysis` | Confidence, risk, selected OWASP label, attack paths and blast-radius estimate |
+| `GET /api/incidents/{incident_id}/responses` | Evaluated response options and any saved analyst decision |
+| `POST /api/responses/{response_id}/approve` | Persist analyst approval decision |
+| `POST /api/responses/{response_id}/reject` | Persist analyst rejection decision |
+| `GET /api/responses/{response_id}/verification` | Report saved decision and whether execution occurred |
+
+Approval/rejection request body:
 
 ```json
-{
-  "incident_id": "INC-001",
-  "severity": "critical",
-  "confidence": {"score": 0.82, "scale": "0-1 heuristic, not a probability", "level": "high",
-                 "explanation": "...", "factors": ["..."], "evidence_count": 2},
-  "risk": {"priority": "P1", "score": 87, "scale": "0-100", "business_impact": "...", "rationale": "..."},
-  "owasp": [{"id": "A03:2021", "name": "Injection", "detail": "..."}],
-  "attack_paths": [{"id": "p1", "device_ids": ["DEV-001", "DEV-003", "DEV-004"], "note": "..."}],
-  "blast_radius": {"source_device_id": "DEV-001", "reachable_device_ids": ["DEV-003", "DEV-004"], "note": "..."}
-}
+{"analyst": "Analyst name"}
 ```
 
-Every block is optional. Without `attack_paths` / `blast_radius` the UI calculates reachability and says so.
-**The confidence matrix places an incident only when `confidence.level` is `low`, `medium` or `high`.** A score alone is shown but not bucketed.
+The analyst name is an audit field only, not authentication. Approval does **not** execute containment. Verification explicitly reports `NOT EXECUTED` because no firewall, endpoint or access-control integration is configured.
 
-`GET /api/incidents/{incident_id}/responses`
+## Existing engine endpoints
 
-`[{id, incident_id, title, description, actions:[], disruption, affected_services:[], reversibility, expected_effect, counterfactual, recommended, rationale, status}]`
+The `/api/intelligence/*`, `/api/detection/*`, `/api/anomaly/*`, `/api/web-security/*`, `/api/lab/*` and `/api/evidence/*` routes remain available. See FastAPI Swagger at `/docs` for request schemas.
 
-`status`: `proposed` or `pending_approval` (shows Approve/Reject), `rejected`, `approved`, `executed`, `completed`, `verified`, `failed`.
+## Deferred scope
 
-`GET /api/responses/{response_id}/verification`
-
-`{response_id, status, summary, verified_at, checks:[{name, result, detail}]}`
-
-## Approval (proposed; confirm with Person 3)
-
-- `POST /api/responses/{response_id}/approve` body `{"analyst": "name"}`
-- `POST /api/responses/{response_id}/reject` body `{"analyst": "name"}`
-
-Return 2xx with JSON. The backend must enforce who may approve and reject a second decision (409).
-The analyst name typed in the UI is **not authentication**.
+Trust Decay, Time Stone/timeline, Cascade Simulator, Response Regret, Visibility Index, Adaptive Containment Ladder and other unimplemented features are deferred. They are not represented as completed APIs.

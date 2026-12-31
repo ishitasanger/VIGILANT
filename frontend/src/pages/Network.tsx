@@ -18,6 +18,11 @@ export default function Network() {
 
   return (
     <>
+    {devices.filter((d) => d.ipOwner).map((d) => (
+      <div className="notice" key={d.id}>
+        <b>Shared IP address {d.ip}.</b> Traffic from this address is shown on {d.name ?? d.id} ({d.id}), the first device registered with it, not on {d.sharedIpWith?.map((id) => `${deviceMap.get(id)?.name ?? id} (${id})`).join(', ')}. IP records alone cannot tell them apart.
+      </div>
+    ))}
     <Card title="Network graph" mock="graph" extra={<small>Click a device for details</small>}>
       {graphFromEvents && <p className="origin">No graph endpoint: built from registered devices and stored events that name a source and destination.</p>}
       <State res={graph} empty={(g) => !g.nodes.length} emptyText="The backend has no devices in the graph yet.">
