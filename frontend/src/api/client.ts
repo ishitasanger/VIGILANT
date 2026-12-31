@@ -11,7 +11,6 @@ const env: Record<string, string | undefined> =
   (import.meta as any).env ?? {};
 
 // Deployed FastAPI backend on Render.
-// Vercel environment variable can override this URL.
 const API_BASE_URL = (
   env.VITE_API_BASE_URL ||
   'https://vigilant-backend-3u8t.onrender.com'
@@ -203,8 +202,6 @@ export const api = {
     http(
       `/api/network/${kind}?source_device_id=${enc(source)}`
     ) as Promise<any>,
-
-  health: () => http('/backend-health'),
 
   verifyEvidence: (alertId: string) =>
     http(`/api/evidence/${enc(alertId)}/verify`),

@@ -39,3 +39,7 @@ tbody tr:hover{background:rgba(79,216,255,.07)}
 .canvas.radius .node.source{width:225px;height:225px;border-radius:50%;justify-content:center;border-width:3px;box-shadow:0 0 0 22px rgba(79,216,255,.08),0 0 0 48px rgba(79,216,255,.045),0 0 55px rgba(79,216,255,.4)}
 .canvas.flow .react-flow__handle{opacity:0}
 .canvas .react-flow__controls-button{background:#12203d;border-color:var(--line)}
+.sidebar {
+  overflow-y: auto;
+  min-height: 0;
+}
