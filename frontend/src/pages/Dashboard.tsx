@@ -1,3 +1,4 @@
+
 import { api } from '../api/client';
 import { ApiForm } from '../components/ApiForm';
 import { Badge, Card, DeviceLink, fmtTime, State } from '../components/ui';
@@ -9,10 +10,10 @@ const byNewest = <T,>(key: (x: T) => string | undefined) => (a: T, b: T) =>
 
 export default function Dashboard() {
   const { devices, alerts, events, incidents, graph, refresh } = useData();
-  const health = useResource('health', api.health);
   const anomalies = useResource('anomaly-alerts', api.anomalyAlerts);
 
   const count = <T,>(list: T[] | undefined, f: (x: T) => boolean = () => true) => list?.filter(f).length;
+
   const stats: [string, number | undefined, string, string][] = [
     ['Monitored devices', count(devices.data), '', 'network'],
     ['Security alerts', count(alerts.data), '', 'evidence'],
@@ -24,11 +25,6 @@ export default function Dashboard() {
 
   return (
     <>
-      <p className="origin">
-        Backend: {health.loading ? 'checking…' : health.error
-          ? <span className="error">unreachable. {health.error.message}</span>
-          : <span>{Object.values((health.data ?? {}) as object).join(' · ')}</span>}
-      </p>
       <div className="stats">
         {stats.map(([label, value, tone, page]) => (
           <button key={label} className={`stat ${tone}`} onClick={() => go(page)}>
