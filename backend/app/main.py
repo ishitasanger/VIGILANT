@@ -1,5 +1,6 @@
 
 from fastapi import FastAPI, Depends, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
 from app.database import Base, engine, get_db
@@ -35,6 +36,20 @@ app = FastAPI(
     title="DOOMSDAY SENTINEL",
     description="Evidence-Driven Cybersecurity Intelligence Platform",
     version="1.0"
+)
+
+
+# CORS CONFIGURATION
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "YOUR_NEW_RENDER_FRONTEND_URL",
+        "https://vigilant-ochre.vercel.app",
+        "http://localhost:5173"
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
