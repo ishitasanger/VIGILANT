@@ -32,18 +32,36 @@ function requireId(r: Raw, ...keys: string[]): string {
   return id;
 }
 
+/** The backend stores UTC but SQLite drops the zone; without it browsers assume local time. */
+export const utc = (v: unknown) => {
+  const t = str(v);
+  return t && /^\d{4}-\d\d-\d\dT[\d:.]+$/.test(t) ? `${t}Z` : t;
+};
+
+function deviceType(v: unknown) {
+  const t = lower(v);
+  if (!t) return t;
+  if (/database|\bdb\b/.test(t)) return 'database';
+  if (t.includes('server')) return 'server';
+  if (/workstation|laptop|desktop|\bpc\b/.test(t)) return 'workstation';
+  return t;
+}
+
 export const toDevice = (r: Raw): Device => ({
-  id: requireId(r, 'id', 'device_id'),
+  // device_id is the identifier other records use; `id` is only the database row.
+  id: requireId(r, 'device_id', 'id'),
   name: str(pick(r, 'name', 'device_name', 'hostname')),
   ip: str(pick(r, 'ip', 'ip_address')),
-  type: lower(pick(r, 'type', 'device_type')),
-  criticality: lower(pick(r, 'criticality', 'business_criticality')),
+  type: deviceType(pick(r, 'type', 'device_type')),
+  // Numeric criticality is 0-100. The backend calls round(c / 20) >= 4 (c >= 70) "high".
+  criticality: typeof r.criticality === 'number' ? `${r.criticality}/100` : lower(pick(r, 'criticality', 'business_criticality')),
+  important: typeof r.criticality === 'number' ? r.criticality >= 70 : ['high', 'critical'].includes(lower(r.criticality) ?? ''),
   status: lower(r.status),
 });
 
 export function toEdge(r: Raw, i: number): Edge {
-  const source = requireId(r, 'source', 'source_device_id');
-  const target = requireId(r, 'target', 'destination_device_id');
+  const source = requireId(r, 'source', 'source_device_id', 'source_ip');
+  const target = requireId(r, 'target', 'destination_device_id', 'destination_ip');
   const stated = lower(r.basis) ?? (r.observed === true ? 'observed' : r.observed === false ? 'inferred' : undefined);
   return {
     id: str(r.id) ?? `${source}->${target}#${i}`,
@@ -67,24 +85,49 @@ export function toGraph(body: unknown): Graph {
   return { nodes: o.nodes.map((n: unknown) => toDevice(obj(n))), edges: o.edges.map((e: unknown, i: number) => toEdge(obj(e), i)) };
 }
 
-export const toAlert = (r: Raw): Alert => ({
-  id: requireId(r, 'id', 'alert_id'),
-  incident_id: str(r.incident_id),
-  event_id: str(r.event_id),
-  device_id: str(pick(r, 'device_id', 'source_device_id')),
-  title: str(pick(r, 'title', 'alert_type', 'name')),
-  severity: lower(r.severity),
-  timestamp: str(pick(r, 'timestamp', 'created_at')),
-  rule: str(pick(r, 'detection_rule', 'rule')),
-  description: str(r.description),
-});
+export function toAlert(r: Raw): Alert {
+  const id = requireId(r, 'alert_id', 'id');
+  const sourceIp = str(r.source_ip);
+  const known = str(pick(r, 'device_id', 'source_device_id'));
+  const confidence = toConfidence(r.confidence, r);
+  if (confidence?.score !== undefined && !confidence.scale && str(r.rule_name)) {
+    confidence.scale = '0-1, set by the detection rule; not a calibrated probability';
+  }
+  const alert: Alert = {
+    id,
+    incident_id: str(r.incident_id),
+    event_id: str(r.event_id),
+    // The backend writes "UNKNOWN" for unregistered sources; show the address instead.
+    device_id: known && known !== 'UNKNOWN' ? known : sourceIp ?? known,
+    source_ip: sourceIp,
+    destination_ip: str(r.destination_ip),
+    confidence,
+    title: str(pick(r, 'attack_type', 'title', 'alert_type', 'name')),
+    severity: lower(r.severity),
+    timestamp: utc(pick(r, 'timestamp', 'created_at')),
+    rule: str(pick(r, 'rule_name', 'detection_rule', 'rule')),
+    description: str(r.description),
+    evidence: [],
+  };
+  // /api/alerts includes evidence; connection fields come from the parent alert.
+  alert.evidence = (Array.isArray(r.evidence) ? r.evidence : []).map((e: Raw, i: number) => ({
+    ...toEvidence({ evidence_id: `${id}-${i + 1}`, ...e }),
+    alert_id: id,
+    source_device_id: alert.device_id,
+    destination_address: alert.destination_ip,
+    detection_rule: alert.rule,
+    severity: alert.severity,
+  }));
+  return alert;
+}
 
 export const toEvent = (r: Raw): SecurityEvent => ({
   id: requireId(r, 'id', 'event_id'),
-  timestamp: str(r.timestamp),
+  timestamp: utc(r.timestamp),
   event_type: str(pick(r, 'event_type', 'type')),
-  source_device_id: str(pick(r, 'source_device_id', 'device_id')),
-  destination_device_id: str(r.destination_device_id),
+  source_device_id: str(pick(r, 'source_device_id', 'device_id', 'source_ip')),
+  destination_device_id: str(pick(r, 'destination_device_id', 'destination_ip')),
+  destination_port: str(r.destination_port),
   description: str(r.description),
 });
 
@@ -116,14 +159,16 @@ export const toIncident = (r: Raw): Incident => ({
 });
 
 export const toEvidence = (r: Raw): Evidence => ({
-  id: requireId(r, 'id', 'evidence_id'),
+  id: requireId(r, 'evidence_id', 'id'),
+  alert_id: str(r.alert_id),
   incident_id: str(r.incident_id),
   event_id: str(r.event_id),
-  source_device_id: str(pick(r, 'source_device_id', 'device_id')),
+  source_device_id: str(pick(r, 'source_device_id', 'device_id', 'source_ip')),
   destination_device_id: str(r.destination_device_id),
+  sha256: str(pick(r, 'sha256', 'sha256_hash', 'evidence_hash', 'hash')),
   destination_address: str(pick(r, 'destination_address', 'destination_ip')),
-  timestamp: str(r.timestamp),
-  event_type: str(r.event_type),
+  timestamp: utc(r.timestamp),
+  event_type: str(pick(r, 'event_type', 'evidence_type')),
   detection_rule: str(pick(r, 'detection_rule', 'rule')),
   severity: lower(r.severity),
   connection: record(pick(r, 'connection', 'connection_details')),

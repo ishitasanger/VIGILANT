@@ -7,6 +7,8 @@ export interface Device {
   ip?: string;
   type?: string;
   criticality?: string;
+  /** High business criticality, by the backend's own threshold. */
+  important?: boolean;
   status?: string;
 }
 
@@ -31,9 +33,13 @@ export interface Graph {
 
 export interface Alert {
   id: string;
+  source_ip?: string;
+  destination_ip?: string;
+  evidence: Evidence[];
   incident_id?: string;
   event_id?: string;
   device_id?: string;
+  confidence?: Confidence;
   title?: string;
   severity?: string;
   timestamp?: string;
@@ -47,6 +53,7 @@ export interface SecurityEvent {
   event_type?: string;
   source_device_id?: string;
   destination_device_id?: string;
+  destination_port?: string;
   description?: string;
 }
 
@@ -74,6 +81,9 @@ export interface Incident {
 
 export interface Evidence {
   id: string;
+  alert_id?: string;
+  sha256?: string;
+  evidence_id?: string;
   incident_id?: string;
   event_id?: string;
   source_device_id?: string;

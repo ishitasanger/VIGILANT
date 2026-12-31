@@ -2,6 +2,7 @@
 // Analysis, recommendation, approval rules and verification belong to the backend.
 import { useState } from 'react';
 import { api, isMock } from '../api/client';
+import { ApiForm } from '../components/ApiForm';
 import { Badge, Card, confidenceText, DeviceLink, Fields, fmtTime, State } from '../components/ui';
 import { useData } from '../data';
 import { go, useResource } from '../lib/hooks';
@@ -120,7 +121,7 @@ function Detail({ id }: { id: string }) {
                 ['Opened', fmtTime(i.created_at)],
               ]} />
               <ul>{related?.map((a) => <li key={a.id}><Badge kind="sev" value={a.severity} /> {a.title} <small>{a.rule}</small></li>)}</ul>
-              <button onClick={() => go('evidence', { incident: id })}>Open evidence</button>
+              <button onClick={() => go('evidence', related?.[0] ? { alert: related[0].id } : {})}>Open evidence</button>
             </Card>
             <Card title="2 · Trace">
               <Fields rows={[['Source device', <DeviceLink id={i.source_device_id} />]]} />
@@ -156,6 +157,52 @@ function Detail({ id }: { id: string }) {
   );
 }
 
+const INTELLIGENCE: [string, string][] = [
+  ['Assess stored alert', '/api/intelligence/assess/{alert_id}'],
+  ['Assess supplied alert and asset', '/api/intelligence/assess'],
+  ['Evaluate response options', '/api/intelligence/evaluate-response'],
+  ['Evaluate approval', '/api/intelligence/approve-response'],
+  ['Evaluate reversibility', '/api/intelligence/reversibility'],
+  ['Counterfactual analysis', '/api/intelligence/counterfactual'],
+  ['Verify containment', '/api/intelligence/verify-containment'],
+];
+
+// The fields the backend's confidence and risk engines read. Edit before sending.
+const EXAMPLE = {
+  alert: JSON.stringify({ failed_attempts: 10, window_seconds: 60, unique_accounts_targeted: 1, source_ip_flagged: false, corroborating_detection: false }, null, 2),
+  asset: JSON.stringify({ asset_criticality: 3, data_sensitivity: 3, user_impact: 3, operational_impact: 3 }, null, 2),
+};
+
+function Intelligence() {
+  const { alerts, refresh } = useData();
+  const [path, setPath] = useState(INTELLIGENCE[0][1]);
+  const [alert, setAlert] = useState('');
+  const label = INTELLIGENCE.find(([, p]) => p === path)![0];
+  return (
+    <Card title="Response Intelligence">
+      <p className="origin">These operations assess and recommend. They do not block, restrict or isolate anything.</p>
+      <div className="toolbar">
+        <label>Operation{' '}
+          <select value={path} onChange={(e) => setPath(e.target.value)}>
+            {INTELLIGENCE.map(([name, p]) => <option key={p} value={p}>{name}</option>)}
+          </select>
+        </label>
+        <label>Alert{' '}
+          <select value={alert} onChange={(e) => setAlert(e.target.value)}>
+            <option value="">Select an alert</option>
+            {alerts.data?.map((a) => <option key={a.id} value={a.id}>{a.id} {a.title}</option>)}
+          </select>
+        </label>
+      </div>
+      {path === '/api/intelligence/assess/{alert_id}' && (
+        <p className="notice">Known backend issue: this operation reads the stored 0–1 confidence as 0–100, so it returns MONITOR for every alert. Lab results convert it correctly.</p>
+      )}
+      <ApiForm key={path} path={path} label={label} onDone={refresh}
+        preset={path === '/api/intelligence/assess' ? EXAMPLE : alert ? { alert_id: alert } : {}} />
+    </Card>
+  );
+}
+
 export default function Incidents({ params }: { params: URLSearchParams }) {
   const { incidents } = useData();
   const id = params.get('id') ?? incidents.data?.[0]?.id;
@@ -173,6 +220,7 @@ export default function Incidents({ params }: { params: URLSearchParams }) {
         )}
       </State>
       {id && <Detail key={id} id={id} />}
+      <Intelligence />
     </>
   );
 }

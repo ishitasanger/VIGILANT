@@ -18,7 +18,7 @@ function DeviceNode({ data, selected }: NodeProps<DeviceNodeType>) {
       <Handle type="target" position={Position.Left} />
       <strong>{ICON[d.type ?? ''] ?? '◻'} {d.name ?? d.id}</strong>
       <span>{d.id} · {d.ip ?? 'IP not provided'}</span>
-      <span>{d.type ?? 'type unknown'} · {d.status ?? 'status unknown'}{incident ? ' · ⚠ incident' : ''}</span>
+      <span>{d.type ?? 'type unknown'} · {d.status ?? 'status unknown'}{incident ? ' · ⚠ alerts' : ''}</span>
       <Handle type="source" position={Position.Right} />
     </div>
   );
@@ -115,7 +115,7 @@ export default function NetworkCanvas({ devices, edges, incidentIds, sourceId, h
         <span><i className="swatch status-suspicious" />Suspicious</span>
         <span><i className="swatch status-contained" />Contained</span>
         <span><i className="swatch status-none" />Other / unknown status</span>
-        <span>⚠ In active incident</span>
+        <span>⚠ Has alerts or an active incident</span>
         <span><i className="line" />Observed connection (arrow = direction)</span>
         <span><i className="line dashed" />Potential / basis not stated</span>
         {highlight && <span><i className="line path" />Selected path</span>}

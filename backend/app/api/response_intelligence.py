@@ -93,7 +93,7 @@ def assess_existing_alert(
     criticality = max(1, min(5, round(device.criticality / 20)))
 
     threat = {
-        "confidence_score": int(max(0, min(100, alert.confidence or 0))),
+       "confidence_score": round(max(0, min(1, alert.confidence or 0)) * 100),
         "business_risk_score": device.criticality,
         "asset_criticality": criticality
     }

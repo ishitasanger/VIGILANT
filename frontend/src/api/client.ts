@@ -22,10 +22,10 @@ export class ApiError extends Error {
   }
 }
 
-async function http(path: string, init?: RequestInit): Promise<unknown> {
+async function http(path: string, init?: RequestInit, timeout = 8000): Promise<unknown> {
   let res: Response;
   try {
-    res = await fetch(path, { ...init, signal: AbortSignal.timeout(8000) });
+    res = await fetch(path, { ...init, signal: AbortSignal.timeout(timeout) });
   } catch {
     throw new ApiError(`Cannot reach the backend (${path})`);
   }
@@ -46,8 +46,23 @@ async function http(path: string, init?: RequestInit): Promise<unknown> {
   }
 }
 
+// Endpoints a backend may not have. Ask its API description before calling,
+// so a missing feature does not produce a stream of failed requests.
+const OPTIONAL: Partial<Record<Resource, string>> = {
+  incidents: '/api/incidents', graph: '/api/network/graph', analysis: '/api/incidents/{incident_id}/analysis',
+};
+
 async function get(resource: Resource, path: string, mock: () => unknown): Promise<unknown> {
-  if (!isMock(resource)) return http(path);
+  if (!isMock(resource)) {
+    const optional = OPTIONAL[resource];
+    if (optional) {
+      const doc: any = await api.openapi().catch(() => undefined);
+      if (doc?.paths && !Object.keys(doc.paths).some((p) => p.replace(/\{[^}]+\}/g, '{}') === optional.replace(/\{[^}]+\}/g, '{}'))) {
+        throw new ApiError(`This backend has no ${optional} endpoint`, 404);
+      }
+    }
+    return http(path);
+  }
   const body = mock();
   if (body === undefined) throw new ApiError(`404 No development fixture (${path})`, 404);
   return structuredClone(body);
@@ -55,17 +70,37 @@ async function get(resource: Resource, path: string, mock: () => unknown): Promi
 
 const enc = encodeURIComponent;
 
+let schema: Promise<unknown> | undefined;
+const evidencePath = (alertId: string) => `/api/alerts/${enc(alertId)}/evidence`;
+
 export const api = {
   devices: async () => A.list(await get('devices', '/api/devices', () => fx.devices), 'devices').map(A.toDevice),
-  alerts: async () => A.list(await get('alerts', '/api/alerts', () => fx.alerts), 'alerts').map(A.toAlert),
+  alerts: async () => A.list(await get('alerts', '/api/alerts', () => fx.alertsWithEvidence), 'alerts').map(A.toAlert),
   events: async () => A.list(await get('events', '/api/events', () => fx.events), 'events').map(A.toEvent),
   incidents: async () => A.list(await get('incidents', '/api/incidents', () => fx.incidents), 'incidents').map(A.toIncident),
   incident: async (id: string) =>
     A.toIncident((await get('incidents', `/api/incidents/${enc(id)}`, () => fx.incidents.find((i) => i.id === id))) as any),
-  evidence: async (id: string) =>
-    A.list(await get('evidence', `/api/evidence/${enc(id)}`, () => fx.evidence[id] ?? []), 'evidence')
+  alert: async (id: string) =>
+    get('alerts', `/api/alerts/${enc(id)}`, () => fx.alerts.find((a) => a.id === id)),
+  anomalyAlerts: async () =>
+    A.list(await get('alerts', '/api/anomaly/alerts', () => []), 'alerts').map(A.toAlert),
+  rawEvidence: (alertId: string) => get('evidence', evidencePath(alertId), () => fx.evidence[alertId] ?? []),
+  evidence: async (alertId: string) =>
+    A.list(await get('evidence', evidencePath(alertId), () => fx.evidence[alertId] ?? []), 'evidence')
       .map(A.toEvidence)
-      .map((e) => ({ ...e, incident_id: e.incident_id ?? id })),
+      .map((e) => ({ ...e, alert_id: alertId })),
+  health: () => http('/backend-health'),
+  verifyEvidence: (alertId: string) => http(`/api/evidence/${enc(alertId)}/verify`),
+  openapi: () => {
+    // Cached; a failure is not cached so it can be retried.
+    schema ??= http('/openapi.json').catch((e) => { schema = undefined; throw e; });
+    return schema;
+  },
+  /** Actions always go to the real backend, are never mocked and never retried. */
+  post: (path: string, body?: unknown) =>
+    http(path, body === undefined ? { method: 'POST' } : {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }, 60000),
   graph: async () => A.toGraph(await get('graph', '/api/network/graph', () => fx.graph)),
   analysis: async (id: string) =>
     A.toAnalysis(await get('analysis', `/api/incidents/${enc(id)}/analysis`, () => fx.analysis[id]), id),

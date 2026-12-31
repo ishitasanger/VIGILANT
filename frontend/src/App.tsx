@@ -8,11 +8,12 @@ import Dashboard from './pages/Dashboard';
 import EvidencePage from './pages/Evidence';
 import { AttackPaths, BlastRadius } from './pages/Exposure';
 import Incidents from './pages/Incidents';
+import Lab from './pages/Lab';
 import Network from './pages/Network';
 
 const PAGES: [string, string][] = [
   ['dashboard', 'Dashboard'], ['network', 'Network'], ['paths', 'Attack paths'], ['blast', 'Blast radius'],
-  ['evidence', 'Evidence Vault'], ['confidence', 'Confidence'], ['incidents', 'Incidents & response'],
+  ['lab', 'Lab'], ['evidence', 'Evidence Vault'], ['confidence', 'Confidence'], ['incidents', 'Incidents & response'],
 ];
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error?: Error }> {
@@ -48,6 +49,7 @@ export default function App() {
           {page === 'network' ? <Network />
             : page === 'paths' ? <AttackPaths params={params} />
             : page === 'blast' ? <BlastRadius params={params} />
+            : page === 'lab' ? <Lab />
             : page === 'evidence' ? <EvidencePage params={params} />
             : page === 'confidence' ? <ConfidencePage />
             : page === 'incidents' ? <Incidents params={params} />

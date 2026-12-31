@@ -70,3 +70,9 @@ dt { color:var(--dim); } dd { margin:0; overflow-wrap:anywhere; }
 .confirm { margin-top:12px; display:flex; flex-wrap:wrap; gap:8px; } .confirm p { width:100%; margin:0; }
 .drawer { position:fixed; top:0; right:0; bottom:0; width:min(420px,100%); overflow:auto; background:var(--panel); border-left:1px solid var(--accent); padding:18px; z-index:20; box-shadow:-12px 0 30px rgba(0,0,0,.5); }
 .drawer header { display:flex; justify-content:space-between; margin-bottom:12px; }
+.apiform { display:flex; flex-direction:column; gap:8px; }
+.apiform label { display:grid; grid-template-columns:150px 1fr; gap:10px; align-items:start; }
+textarea { font:12px/1.4 ui-monospace,monospace; color:var(--text); background:var(--line); border:1px solid #33415f; border-radius:6px; padding:6px; width:100%; }
+.result { border-top:1px solid var(--line); margin-top:8px; overflow-wrap:anywhere; }
+.tree > div { grid-template-columns:minmax(90px,170px) 1fr; } .tree .tree { border-left:1px solid var(--line); padding-left:8px; }
+details { margin-bottom:12px; }

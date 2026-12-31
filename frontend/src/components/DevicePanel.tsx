@@ -1,19 +1,13 @@
 import { useEffect } from 'react';
-import { api } from '../api/client';
 import { incidentsFor, useData } from '../data';
-import { go, useResource } from '../lib/hooks';
+import { go } from '../lib/hooks';
 import { Badge, DeviceLink, Fields, fmtTime } from './ui';
 
 export default function DevicePanel({ id, onClose }: { id: string; onClose: () => void }) {
   const { deviceMap, alerts, incidents, graph } = useData();
   const device = deviceMap.get(id);
   const related = incidentsFor(incidents.data ?? [], id);
-  const ids = related.map((i) => i.id);
-  const evidence = useResource(ids.length ? `dev-evidence:${id}:${ids.join()}` : null, async () =>
-    (await Promise.all(ids.map(api.evidence)))
-      .flat()
-      .filter((e) => e.source_device_id === id || e.destination_device_id === id),
-  );
+  const records = (alerts.data ?? []).filter((a) => a.device_id === id).flatMap((a) => a.evidence);
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -46,7 +40,7 @@ export default function DevicePanel({ id, onClose }: { id: string; onClose: () =
       <div className="actions">
         <button onClick={link('paths', { source: id })}>Attack paths</button>
         <button onClick={link('blast', { source: id })}>Blast radius</button>
-        <button onClick={link('evidence', { device: id })}>Evidence</button>
+        <button onClick={link('evidence', {})}>Evidence</button>
       </div>
 
       <h3>Related incidents ({related.length})</h3>
@@ -70,14 +64,11 @@ export default function DevicePanel({ id, onClose }: { id: string; onClose: () =
       </ul>
 
       <h3>Evidence</h3>
-      {ids.length === 0 ? <p className="state">No related incidents, so no evidence to list.</p>
-        : evidence.loading ? <p className="state">Loading…</p>
-        : evidence.error && !evidence.data ? <p className="state error">{evidence.error.message}</p>
-        : evidence.data?.length === 0 && <p className="state">No evidence records name this device.</p>}
+      {records.length === 0 && <p className="state">No evidence stored for this device's alerts.</p>}
       <ul>
-        {evidence.data?.map((e) => (
-          <li key={e.id}>
-            <button className="link" onClick={link('evidence', { incident: e.incident_id!, id: e.id })}>{e.id}</button>{' '}
+        {records.slice(0, 20).map((e) => (
+          <li key={`${e.alert_id}:${e.id}`}>
+            <button className="link" onClick={link('evidence', { alert: e.alert_id!, id: e.id })}>{e.id}</button>{' '}
             {e.description ?? e.event_type}
           </li>
         ))}

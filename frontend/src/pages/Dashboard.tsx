@@ -1,4 +1,5 @@
 import { api } from '../api/client';
+import { ApiForm } from '../components/ApiForm';
 import { Badge, Card, DeviceLink, fmtTime, State } from '../components/ui';
 import { isActive, useData } from '../data';
 import { go, useResource } from '../lib/hooks';
@@ -7,8 +8,9 @@ const byNewest = <T,>(key: (x: T) => string | undefined) => (a: T, b: T) =>
   (Date.parse(key(b) ?? '') || 0) - (Date.parse(key(a) ?? '') || 0);
 
 export default function Dashboard() {
-  const { devices, alerts, incidents, graph } = useData();
-  const events = useResource('events', api.events);
+  const { devices, alerts, events, incidents, graph, refresh } = useData();
+  const health = useResource('health', api.health);
+  const anomalies = useResource('anomaly-alerts', api.anomalyAlerts);
 
   const count = <T,>(list: T[] | undefined, f: (x: T) => boolean = () => true) => list?.filter(f).length;
   const stats: [string, number | undefined, string, string][] = [
@@ -22,6 +24,11 @@ export default function Dashboard() {
 
   return (
     <>
+      <p className="origin">
+        Backend: {health.loading ? 'checking…' : health.error
+          ? <span className="error">unreachable. {health.error.message}</span>
+          : <span>{Object.values((health.data ?? {}) as object).join(' · ')}</span>}
+      </p>
       <div className="stats">
         {stats.map(([label, value, tone, page]) => (
           <button key={label} className={`stat ${tone}`} onClick={() => go(page)}>
@@ -89,6 +96,22 @@ export default function Dashboard() {
               );
             }}
           </State>
+        </Card>
+
+        <Card title="AI anomaly alerts" mock="alerts">
+          <State res={anomalies} empty={(d) => !d.length} emptyText="No anomaly alerts recorded.">
+            {(d) => (
+              <ul>
+                {d.slice(0, 8).map((a) => (
+                  <li key={a.id}><Badge kind="sev" value={a.severity} /> {a.title ?? a.id} <button className="link" onClick={() => go('evidence', { alert: a.id })}>evidence</button></li>
+                ))}
+              </ul>
+            )}
+          </State>
+        </Card>
+
+        <Card title="Submit an event">
+          <ApiForm path="/api/events" label="Submit event" onDone={refresh} />
         </Card>
 
         <Card title="Latest alerts" mock="alerts">

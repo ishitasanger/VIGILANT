@@ -46,16 +46,18 @@ export const events = alerts.map((a) => ({
 }));
 
 export const evidence: Record<string, object[]> = {
-  'INC-001': [
+  'AL-001': [
     { id: 'EVD-001', incident_id: 'INC-001', event_id: 'EV-101', source_device_id: 'DEV-001', destination_device_id: 'DEV-003',
       timestamp: '2026-12-29T16:31:00Z', event_type: 'http_request', detection_rule: 'WEB-SQLI-01', severity: 'critical',
       connection: { protocol: 'TCP', destination_port: 443 }, http: { method: 'GET', path: "/search?q=' OR '1'='1", status: 500, user_agent: '' },
       description: 'Request parameter matched an injection pattern.' },
+  ],
+  'AL-002': [
     { id: 'EVD-002', incident_id: 'INC-001', event_id: 'EV-102', source_device_id: 'DEV-001',
       timestamp: '2026-12-29T16:33:00Z', event_type: 'network_connection', detection_rule: 'NET-RATE-02',
       description: 'Connection rate exceeded the configured baseline.' },
   ],
-  'INC-002': [
+  'AL-003': [
     { id: 'EVD-003', incident_id: 'INC-002', event_id: 'EV-090', source_device_id: 'DEV-005', timestamp: '2026-12-29T11:04:00Z',
       event_type: 'network_connection', detection_rule: 'NET-SMB-01', severity: 'medium', description: 'Unusual volume of SMB sessions.' },
   ],
@@ -69,6 +71,8 @@ export const analysis: Record<string, object> = {
     owasp: [{ id: 'A03:2021', name: 'Injection', detail: 'Pattern match only; exploitation not confirmed.' }],
   },
 };
+
+export const alertsWithEvidence = alerts.map((a) => ({ ...a, evidence: evidence[a.id] ?? [] }));
 
 export const responses: Record<string, any[]> = {
   'INC-001': [

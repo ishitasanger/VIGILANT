@@ -12,9 +12,15 @@ const LEVELS = ['low', 'medium', 'high'];
 const OTHER = 'not labelled';
 
 export default function ConfidencePage() {
-  const { incidents } = useData();
+  const { incidents: served, alerts } = useData();
+  // Without an incident endpoint, each alert is assessed with its own fields.
+  const useAlerts = served.error?.status === 404 && !served.data;
+  const incidents: typeof served = !useAlerts ? served : {
+    ...alerts,
+    data: alerts.data?.map((a): Incident => ({ id: a.id, title: a.title, severity: a.severity, confidence: a.confidence, source_device_id: a.device_id, device_ids: [] })),
+  };
   const [picked, setPicked] = useState<string>();
-  const ids = incidents.data?.map((i) => i.id) ?? [];
+  const ids = useAlerts ? [] : incidents.data?.map((i) => i.id) ?? [];
   // Person 3's evaluation, when present, takes precedence over the incident record.
   const analyses = useResource(ids.length ? `analyses:${ids.join()}` : null, async () => {
     const results = await Promise.allSettled(ids.map(api.analysis));
@@ -27,17 +33,22 @@ export default function ConfidencePage() {
   };
 
   return (
-    <State res={incidents} empty={(d) => !d.length} emptyText="No incidents to assess.">
+    <State res={incidents} empty={(d) => !d.length} emptyText="Nothing to assess yet.">
       {(list) => {
+        // With no labels from the backend, the columns are its recorded scores, ungrouped.
+        const scores = [...new Set(list.flatMap((i) => assess(i).confidence?.score ?? []))].sort((a, b) => a - b);
+        const byScore = !list.some((i) => assess(i).confidence?.level) && scores.length > 0 && scores.length <= 8;
+        const columns = byScore ? scores.map(String) : LEVELS;
         const cell = (i: Incident) => {
           const { severity, confidence } = assess(i);
           return [
             SEVERITIES.includes(severity ?? '') ? severity! : OTHER,
-            LEVELS.includes(confidence?.level ?? '') ? confidence!.level! : OTHER,
+            byScore ? (confidence?.score === undefined ? OTHER : String(confidence.score))
+              : LEVELS.includes(confidence?.level ?? '') ? confidence!.level! : OTHER,
           ].join('|');
         };
         const rows = [...SEVERITIES, ...(list.some((i) => cell(i).startsWith(OTHER)) ? [OTHER] : [])];
-        const cols = [...LEVELS, ...(list.some((i) => cell(i).endsWith(OTHER)) ? [OTHER] : [])];
+        const cols = [...columns, ...(list.some((i) => cell(i).endsWith(OTHER)) ? [OTHER] : [])];
         const active = list.find((i) => i.id === picked) ?? list[0];
         const { severity, confidence, fromAnalysis } = assess(active);
         return (
@@ -45,7 +56,7 @@ export default function ConfidencePage() {
             <Card title="Severity × confidence" mock="incidents">
               <p className="origin"><b>Severity</b>: how serious the threat would be. <b>Confidence</b>: how strongly the evidence supports the alert.</p>
               <div className="matrix" style={{ gridTemplateColumns: `90px repeat(${cols.length}, 1fr)` }}>
-                <span className="axis">Severity ↓<br />Confidence →</span>
+                <span className="axis">Severity ↓<br />Confidence{byScore ? ' score' : ''} →</span>
                 {cols.map((c) => <span key={c} className="axis">{c}</span>)}
                 {rows.map((r) => [
                   <span key={r} className="axis">{r}</span>,
@@ -59,8 +70,8 @@ export default function ConfidencePage() {
                 ])}
               </div>
             </Card>
-            <Card title={`${active.id} assessment`} mock={fromAnalysis ? 'analysis' : 'incidents'}
-              extra={<button onClick={() => go('incidents', { id: active.id })}>Open incident</button>}>
+            <Card title={`${active.id} assessment`} mock={fromAnalysis ? 'analysis' : useAlerts ? 'alerts' : 'incidents'}
+              extra={useAlerts ? undefined : <button onClick={() => go('incidents', { id: active.id })}>Open incident</button>}>
               <p>{active.title}</p>
               <Fields rows={[
                 ['Threat severity', <Badge kind="sev" value={severity} />],
@@ -68,13 +79,13 @@ export default function ConfidencePage() {
                 ['Confidence score', confidenceText(confidence?.score, confidence?.scale)],
                 ['Supporting evidence records', confidence?.evidence_count ?? active.evidence_count],
                 ['Explanation', confidence?.explanation],
-                ['Source of assessment', fromAnalysis ? 'Analysis endpoint' : 'Incident record'],
+                ['Source of assessment', fromAnalysis ? 'Analysis endpoint' : useAlerts ? 'Alert record' : 'Incident record'],
               ]} />
               <h3>Contributing evidence</h3>
               {confidence?.factors?.length
                 ? <ul>{confidence.factors.map((f) => <li key={f}>{f}</li>)}</ul>
                 : <p className="missing">Not provided</p>}
-              <button onClick={() => go('evidence', { incident: active.id })}>View evidence records</button>
+              <button onClick={() => go('evidence', useAlerts ? { alert: active.id } : {})}>View evidence records</button>
             </Card>
           </div>
         );

@@ -28,6 +28,10 @@ export function State<T>({ res, empty, emptyText, children }: {
   children: (d: T) => ReactNode;
 }) {
   if (res.loading) return <p className="state">Loading…</p>;
+    // A feature the backend does not offer is not a failure.
+  if (res.data === undefined && res.error?.message.startsWith('This backend has no')) {
+    return <p className="state">Not part of this backend. Alerts and Evidence Vault show what it has recorded.</p>;
+  }
   if (res.data === undefined) {
     return (
       <p className="state error">
@@ -62,7 +66,7 @@ export function Fields({ rows }: { rows: [string, ReactNode | unknown][] }) {
       {rows.map(([label, value]) => (
         <div key={label}>
           <dt>{label}</dt>
-          <dd>{value && typeof value === 'object' && '$$typeof' in value ? (value as ReactNode) : <Value v={value} />}</dd>
+          <dd>{value && typeof value === 'object' && '$$typeof' in value ? (value as unknown as ReactNode) : <Value v={value} />}</dd>
         </div>
       ))}
     </dl>

@@ -10,14 +10,15 @@ import type { Device, Edge, Graph } from '../types';
 
 const NO_INCIDENTS = new Set<string>();
 
-const isImportant = (d?: Device) =>
-  d?.criticality === 'critical' || d?.criticality === 'high' || d?.type === 'database' || d?.type === 'server';
+const isImportant = (d?: Device) => !!d?.important || d?.type === 'database' || d?.type === 'server';
+const critTone = (d?: Device) => (d?.important ? 'high' : d?.criticality);
 
 function useSource(page: string, params: URLSearchParams) {
-  const { deviceMap, incidents, graph } = useData();
+  const { deviceMap, incidents, graph, alerts } = useData();
   const fallback =
     incidents.data?.find(isActive)?.source_device_id ??
-    graph.data?.nodes.find((n) => deviceMap.get(n.id)?.status === 'suspicious')?.id;
+    graph.data?.nodes.find((n) => deviceMap.get(n.id)?.status === 'suspicious')?.id ??
+    alerts.data?.find((a) => a.device_id && deviceMap.has(a.device_id))?.device_id;
   const source = params.get('source') ?? fallback;
   const incident = incidentsFor(incidents.data ?? [], source ?? '').find(
     (i) => isActive(i) && i.source_device_id === source,
@@ -130,7 +131,7 @@ export function AttackPaths({ params }: { params: URLSearchParams }) {
                         <tr key={i}>
                           <td>{i + 1}</td>
                           <td><DeviceLink id={h.from} /></td>
-                          <td><DeviceLink id={h.to} /> <Badge kind="sev" value={deviceMap.get(h.to)?.criticality} /></td>
+                          <td><DeviceLink id={h.to} /> <span className={`badge sev-${critTone(deviceMap.get(h.to))}`}>criticality {deviceMap.get(h.to)?.criticality ?? 'not provided'}</span></td>
                           <td>
                             {h.edge
                               ? `${h.edge.basis === 'observed' ? 'Observed' : h.edge.basis === 'inferred' ? 'Inferred (potential)' : 'Basis not stated'} ${[h.edge.protocol, h.edge.port].filter(Boolean).join('/')}${h.edge.count !== undefined ? ` · ${h.edge.count} connections` : ''}`
@@ -170,7 +171,7 @@ export function BlastRadius({ params }: { params: URLSearchParams }) {
           const ids = backend?.reachable_device_ids ?? [...depth.keys()];
           const assets = ids.map((id) => deviceMap.get(id) ?? { id });
           const affected = g.edges.filter((e) => [source, ...ids].includes(e.source) && ids.includes(e.target));
-          const critical = assets.filter((d) => d.criticality === 'critical' || d.criticality === 'high');
+          const critical = assets.filter((d) => (d as Device).important);
 
           return (
             <>
@@ -180,10 +181,10 @@ export function BlastRadius({ params }: { params: URLSearchParams }) {
               <div className="stats">
                 <div className="stat"><b><DeviceLink id={source} /></b><span>Source device</span></div>
                 <div className="stat"><b>{ids.length}</b><span>Potentially reachable</span></div>
-                <div className="stat"><b>{assets.filter((d) => d.type === 'server').length}</b><span>Reachable servers</span></div>
-                <div className="stat"><b>{assets.filter((d) => d.type === 'database').length}</b><span>Reachable databases</span></div>
+                <div className="stat"><b>{assets.filter((d) => (d as Device).type === 'server').length}</b><span>Reachable servers</span></div>
+                <div className="stat"><b>{assets.filter((d) => (d as Device).type === 'database').length}</b><span>Reachable databases</span></div>
                 <div className="stat sev-critical"><b>{critical.length}</b><span>High / critical systems</span></div>
-                <div className="stat"><b>{assets.filter((d) => !d.criticality).length}</b><span>Criticality unknown</span></div>
+                <div className="stat"><b>{assets.filter((d) => !(d as Device).criticality).length}</b><span>Criticality unknown</span></div>
               </div>
               {ids.length === 0 ? <p className="state">No onward connections are recorded from this device.</p> : (
                 <>
@@ -198,8 +199,8 @@ export function BlastRadius({ params }: { params: URLSearchParams }) {
                           {[...assets].sort((a, b) => (depth.get(a.id) ?? 99) - (depth.get(b.id) ?? 99)).map((d) => (
                             <tr key={d.id}>
                               <td><DeviceLink id={d.id} /></td>
-                              <td>{d.type ?? 'unknown'}</td>
-                              <td><Badge kind="sev" value={d.criticality} /></td>
+                              <td>{(d as Device).type ?? 'unknown'}</td>
+                              <td><span className={`badge sev-${critTone(d as Device)}`}>{(d as Device).criticality ?? 'not provided'}</span></td>
                               <td>{depth.get(d.id) ?? '—'}</td>
                             </tr>
                           ))}

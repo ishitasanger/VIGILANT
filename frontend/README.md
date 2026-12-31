@@ -52,13 +52,3 @@ app.mount("/", StaticFiles(directory="frontend/dist", html=True), name="ui")
 6. Data refreshes by polling (10 s). Intended for hackathon scale; very large graphs or evidence sets would need paging.
 7. There is no login. Do not expose this to an untrusted network.
 
-## Test status (30 Dec 2026)
-
-Checked: 8 unit tests, and a browser run of every page in mock mode and over HTTP against a stand-in server.
-
-**Not yet checked**, because these packages could not be installed where this was built:
-
-- Real React Flow: a stand-in drew the graph, so zoom, pan, drag, fit and edge routing are untested.
-- `npm install`, Vite dev server and `npm run build`.
-- Type check against the real React type definitions.
-- A real FastAPI backend.
